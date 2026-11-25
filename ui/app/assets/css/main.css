@@ -1,0 +1,15 @@
+@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@300..700&display=swap');
+
+@import "tailwindcss";
+
+* {
+    font-family: "Fira Code", monospace;
+}
+
+h1,
+h2,
+h3,
+h4,
+strong {
+    @apply font-bold;
+}

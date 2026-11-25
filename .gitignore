@@ -1,0 +1,10 @@
+/target
+.env
+/servers
+/apps
+/steamcmd
+/steamcmd.tmp
+*-shm
+*-wal
+*.db
+*.sqlite
