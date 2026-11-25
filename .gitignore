@@ -8,3 +8,4 @@
 *-wal
 *.db
 *.sqlite
+/scripts

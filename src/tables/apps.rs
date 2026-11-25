@@ -8,7 +8,10 @@ pub async fn create_apps_table(pool: &SqlitePool) -> Result<()> {
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
             app_id      INTEGER NOT NULL UNIQUE,
             name        TEXT    NOT NULL,
-            status      TEXT    NOT NULL DEFAULT 'not_installed',
+            is_installing        BOOLEAN    NOT NULL DEFAULT false,
+            is_updating        BOOLEAN    NOT NULL DEFAULT false,
+            is_failed        BOOLEAN    NOT NULL DEFAULT false,
+            status      TEXT    NOT NULL DEFAULT 'installation_pending',
             message     TEXT    NOT NULL DEFAULT 'Installation is pending',
             created_at  TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at  TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP

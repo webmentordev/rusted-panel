@@ -3,7 +3,6 @@ mod config;
 mod tables;
 
 use anyhow::Result;
-use axum::routing::post;
 use axum::{Router, response::IntoResponse, routing::get};
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
@@ -20,7 +19,7 @@ struct AppState {
 async fn main() -> Result<()> {
     config::folders::setup_folders().await?;
     config::steamcmd::install_steamcmd().await?;
-    let domain = config::domain::setup_domain().await?;
+    let (domain, _frontend) = config::domain::setup_domain().await?;
 
     let options = SqliteConnectOptions::new()
         .filename("./hosting.db")
@@ -34,9 +33,27 @@ async fn main() -> Result<()> {
 
     let state = AppState { db: pool };
 
-    let server_apis = Router::new().route("/create/{app_id}", post(apis::servers::create_server));
+    let server_apis = Router::new()
+        .route(
+            "/",
+            get(apis::servers::get_servers).post(apis::servers::create_server),
+        )
+        .route(
+            "/{server_id}",
+            get(apis::servers::get_server).delete(apis::servers::delete_server),
+        );
+    let apps_apis = Router::new()
+        .route("/", get(apis::apps::get_apps).post(apis::apps::create_app))
+        .route(
+            "/{app_id}",
+            get(apis::apps::get_app)
+                .delete(apis::apps::delete_app)
+                .patch(apis::apps::update_app),
+        );
 
-    let all_api_routes = Router::new().nest("/servers", server_apis);
+    let all_api_routes = Router::new()
+        .nest("/servers", server_apis)
+        .nest("/apps", apps_apis);
     let app = Router::new()
         .nest("/api", all_api_routes)
         .route("/health", get(health))
