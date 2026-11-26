@@ -7,8 +7,8 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::prelude::FromRow;
-use tokio::fs;
 use tokio::process::Command;
+use tokio::{fs, io::AsyncWriteExt};
 
 use crate::AppState;
 
@@ -65,7 +65,9 @@ pub async fn delete_server(
     }
 
     let server_dir = format!("./servers/{}", server_id);
+    let server_script = format!("./scripts/{}.sh", server_id);
     fs::remove_dir_all(&server_dir).await?;
+    fs::remove_file(&server_script).await?;
 
     Ok((
         StatusCode::OK,
@@ -110,6 +112,17 @@ pub async fn create_server(
 
     let server_dir = format!("./servers/{}", server_id);
     fs::create_dir_all(&server_dir).await?;
+
+    let server_script = format!("./scripts/{}.sh", server_id);
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o755)
+        .open(&server_script)
+        .await?;
+
+    file.write_all(b"#!/bin/bash\n").await?;
 
     let status = Command::new("cp")
         .args(["-a", "--reflink=auto"])
