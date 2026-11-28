@@ -7,10 +7,10 @@ pub async fn create_servers_table(pool: &SqlitePool) -> Result<()> {
         CREATE TABLE IF NOT EXISTS servers (
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
             app_id      INTEGER NOT NULL REFERENCES apps(app_id) ON DELETE CASCADE,
-            server_id   TEXT    NOT NULL,
+            server_id   TEXT    NOT NULL UNIQUE,
             status      VARCHAR(255) NOT NULL DEFAULT 'pending_setup',
-            is_installed      BOOLEARN NOT NULL DEFAULT false,
-            is_frozen        BOOLEARN NOT NULL DEFAULT false,
+            is_installed BOOLEAN NOT NULL DEFAULT 0,
+            is_frozen   BOOLEAN NOT NULL DEFAULT 0,
             created_at  TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at  TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
         )

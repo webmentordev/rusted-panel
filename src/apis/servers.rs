@@ -6,7 +6,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::prelude::FromRow;
+use sqlx::FromRow;
 use tokio::process::Command;
 use tokio::{fs, io::AsyncWriteExt};
 
@@ -89,63 +89,96 @@ pub async fn create_server(
     State(state): State<AppState>,
     Json(data): Json<ServerForm>,
 ) -> Result<impl IntoResponse, AppError> {
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM apps WHERE app_id = ?)")
-        .bind(data.app_id)
-        .fetch_one(&state.db)
-        .await?;
+    let template_path: Option<String> =
+        sqlx::query_scalar("SELECT template_path FROM apps WHERE app_id = ?")
+            .bind(data.app_id)
+            .fetch_optional(&state.db)
+            .await?;
 
-    if !exists {
+    let Some(template_path) = template_path else {
         return Ok((
             StatusCode::NOT_FOUND,
             Json(MessageResponse {
                 message: format!("AppID: {} not found!", data.app_id),
             }),
         ));
-    }
+    };
 
     let server_id = format!("svr{}", rand::random_range(99999..=999999999_u32));
+    let server_dir = format!("./servers/{}", server_id);
+    let file_dir = format!("{}/server-files", server_dir);
+
+    let mut tx = state.db.begin().await?;
+
     sqlx::query("INSERT INTO servers (app_id, server_id) VALUES (?, ?)")
         .bind(data.app_id)
         .bind(&server_id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
 
-    let server_dir = format!("./servers/{}", server_id);
-    fs::create_dir_all(&server_dir).await?;
+    let result: Result<bool, AppError> = async {
+        fs::create_dir_all(&file_dir).await?;
 
-    let server_script = format!("./scripts/{}.sh", server_id);
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o755)
-        .open(&server_script)
-        .await?;
+        let template_script = fs::read_to_string(format!("{}/startup.sh", template_path)).await?;
+        let template_env = fs::read_to_string(format!("{}/env.txt", template_path)).await?;
 
-    file.write_all(b"#!/bin/bash\n").await?;
+        let mut startup_file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o755)
+            .open(format!("{}/startup.sh", server_dir))
+            .await?;
+        startup_file.write_all(template_script.as_bytes()).await?;
+        startup_file.flush().await?;
 
-    let status = Command::new("cp")
-        .args(["-a", "--reflink=auto"])
-        .arg(format!("./apps/{}/.", data.app_id))
-        .arg(&server_dir)
-        .status()
-        .await?;
+        let mut env_file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o644)
+            .open(format!("{}/.env", server_dir))
+            .await?;
+        env_file.write_all(template_env.as_bytes()).await?;
+        env_file.flush().await?;
 
-    if !status.success() {
-        return Ok((
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(MessageResponse {
-                message: format!("Failed to copy files for server {server_id}!"),
-            }),
-        ));
+        let status = Command::new("cp")
+            .args(["-a", "--reflink=auto"])
+            .arg(format!("./apps/{}/.", data.app_id))
+            .arg(&file_dir)
+            .status()
+            .await?;
+
+        Ok(status.success())
     }
+    .await;
 
-    Ok((
-        StatusCode::CREATED,
-        Json(MessageResponse {
-            message: format!("Server {server_id} has been created!"),
-        }),
-    ))
+    match result {
+        Ok(true) => {
+            tx.commit().await?;
+            Ok((
+                StatusCode::CREATED,
+                Json(MessageResponse {
+                    message: format!("Server {server_id} has been created!"),
+                }),
+            ))
+        }
+        Ok(false) => {
+            let _ = fs::remove_dir_all(&server_dir).await;
+            let _ = tx.rollback().await;
+            Ok((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(MessageResponse {
+                    message: format!("Failed to copy files for server {server_id}!"),
+                }),
+            ))
+        }
+        Err(e) => {
+            let _ = fs::remove_dir_all(&server_dir).await;
+            let _ = tx.rollback().await;
+            Err(e)
+        }
+    }
 }
 
 pub async fn get_server(

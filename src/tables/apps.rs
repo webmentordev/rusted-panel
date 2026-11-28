@@ -8,6 +8,7 @@ pub async fn create_apps_table(pool: &SqlitePool) -> Result<()> {
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
             app_id      INTEGER NOT NULL UNIQUE,
             name        TEXT    NOT NULL,
+            template_path        TEXT    NOT NULL,
             is_installing        BOOLEAN    NOT NULL DEFAULT false,
             is_updating        BOOLEAN    NOT NULL DEFAULT false,
             is_failed        BOOLEAN    NOT NULL DEFAULT false,
@@ -29,12 +30,13 @@ pub async fn create_apps_table(pool: &SqlitePool) -> Result<()> {
 pub async fn seed_apps(pool: &SqlitePool) -> Result<()> {
     sqlx::query(
         r#"
-        INSERT OR IGNORE INTO apps (app_id, name)
-        VALUES (?, ?)
+        INSERT OR IGNORE INTO apps (app_id, name, template_path)
+        VALUES (?, ?, ?)
         "#,
     )
     .bind(258550_i64)
     .bind("Rust Server")
+    .bind("./templates/rust")
     .execute(pool)
     .await?;
 

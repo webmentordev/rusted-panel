@@ -3,7 +3,11 @@ mod config;
 mod tables;
 
 use anyhow::Result;
-use axum::{Router, response::IntoResponse, routing::get};
+use axum::{
+    Router,
+    response::IntoResponse,
+    routing::{get, post},
+};
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 use std::net::SocketAddr;
@@ -49,7 +53,8 @@ async fn main() -> Result<()> {
             get(apis::apps::get_app)
                 .delete(apis::apps::delete_app)
                 .patch(apis::apps::update_app),
-        );
+        )
+        .route("/{app_id}/files/update", post(apis::apps::update_app));
 
     let all_api_routes = Router::new()
         .nest("/servers", server_apis)
